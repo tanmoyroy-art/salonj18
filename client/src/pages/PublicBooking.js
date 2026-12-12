@@ -542,6 +542,10 @@ const validate = () => {
     setTimeout(() => phoneRef.current?.focus(), 100);
   };
 
+  const handleRefresh = () => {
+    window.location.reload();
+  };
+
   const today = new Date().toISOString().split('T')[0];
 
   if (loadingData) return (
@@ -567,43 +571,74 @@ const validate = () => {
             </div>
             <div style={{ color:'#A78BFA', fontSize:11, letterSpacing:2, textTransform:'uppercase' }}>Book an Appointment</div>
           </div>
-          <button
-  onClick={() => setOpen(true)}
-  style={{
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: "10px",
-    padding: "10px 26px",
-    background: "linear-gradient(135deg, #FCE7F3, #FBCFE8)",
-    color: "#BE185D",
-    border: "1px solid #F9A8D4",
-    borderRadius: "14px",
-    fontSize: "16px",
-    fontWeight: "700",
-    cursor: "pointer",
-    boxShadow: "0 8px 20px rgba(244,114,182,0.18)",
-    transition: "all 0.3s ease",
-    letterSpacing: "0.3px",
-  }}
-  onMouseEnter={(e) => {
-    e.currentTarget.style.background =
-      "linear-gradient(135deg, #FBCFE8, #F9A8D4)";
-    e.currentTarget.style.transform = "translateY(-2px)";
-    e.currentTarget.style.boxShadow =
-      "0 12px 25px rgba(244,114,182,0.28)";
-  }}
-  onMouseLeave={(e) => {
-    e.currentTarget.style.background =
-      "linear-gradient(135deg, #FCE7F3, #FBCFE8)";
-    e.currentTarget.style.transform = "translateY(0)";
-    e.currentTarget.style.boxShadow =
-      "0 8px 20px rgba(244,114,182,0.18)";
-  }}
->
-  <span style={{ fontSize: "20px" }}>⭐</span>
-  <span>Leave a Review</span>
-</button>
+          <div style={{ display:'flex', gap:10, marginLeft:'auto' }}>
+            <button
+              onClick={handleRefresh}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "8px",
+                padding: "10px 18px",
+                background: "linear-gradient(135deg, #DBEAFE, #BFDBFE)",
+                color: "#1E40AF",
+                border: "1px solid #93C5FD",
+                borderRadius: "14px",
+                fontSize: "14px",
+                fontWeight: "700",
+                cursor: "pointer",
+                boxShadow: "0 8px 20px rgba(59,130,246,0.15)",
+                transition: "all 0.3s ease",
+                letterSpacing: "0.3px",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = "linear-gradient(135deg, #BFDBFE, #93C5FD)";
+                e.currentTarget.style.transform = "translateY(-2px) rotate(10deg)";
+                e.currentTarget.style.boxShadow = "0 12px 25px rgba(59,130,246,0.25)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "linear-gradient(135deg, #DBEAFE, #BFDBFE)";
+                e.currentTarget.style.transform = "translateY(0) rotate(0deg)";
+                e.currentTarget.style.boxShadow = "0 8px 20px rgba(59,130,246,0.15)";
+              }}
+              title="Refresh page"
+            >
+              <span style={{ fontSize: "18px" }}>🔄</span>
+            </button>
+            <button
+              onClick={() => setOpen(true)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "10px",
+                padding: "10px 26px",
+                background: "linear-gradient(135deg, #FCE7F3, #FBCFE8)",
+                color: "#BE185D",
+                border: "1px solid #F9A8D4",
+                borderRadius: "14px",
+                fontSize: "16px",
+                fontWeight: "700",
+                cursor: "pointer",
+                boxShadow: "0 8px 20px rgba(244,114,182,0.18)",
+                transition: "all 0.3s ease",
+                letterSpacing: "0.3px",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = "linear-gradient(135deg, #FBCFE8, #F9A8D4)";
+                e.currentTarget.style.transform = "translateY(-2px)";
+                e.currentTarget.style.boxShadow = "0 12px 25px rgba(244,114,182,0.28)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "linear-gradient(135deg, #FCE7F3, #FBCFE8)";
+                e.currentTarget.style.transform = "translateY(0)";
+                e.currentTarget.style.boxShadow = "0 8px 20px rgba(244,114,182,0.18)";
+              }}
+            >
+              <span style={{ fontSize: "20px" }}>⭐</span>
+              <span>Leave a Review</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -877,9 +912,39 @@ const validate = () => {
                             <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', width: '100%' }}>
                               <span style={{ fontSize:11, color:'#6B7280' }}>⏱ {svc.duration_minutes}min</span>
                               {/* Original price */}
-                              <span style={{ fontWeight:800, fontSize:14, color: sel?'#8B5CF6':'#374151', textDecoration: hasDiscount ? 'line-through' : 'none', opacity: hasDiscount ? 0.6 : 1 }}>
+                              {/* <span style={{ fontWeight:800, fontSize:14, color: sel?'#8B5CF6':'#374151', textDecoration: hasDiscount ? 'line-through' : 'none', opacity: hasDiscount ? 0.6 : 1 }}>
                                 ₹{originalPrice.toLocaleString('en-IN')}
-                              </span>
+                              </span> */}
+                              {/* Service price */}
+{svc.name === "Dandruff Treatment Package" ? (
+  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+    <span style={{
+      fontSize: 12,
+      color: '#9CA3AF',
+      textDecoration: 'line-through',
+      fontWeight: 600
+    }}>
+      ₹12,600
+    </span>
+    <span style={{
+      fontWeight: 800,
+      fontSize: 14,
+      color: sel ? '#8B5CF6' : '#374151'
+    }}>
+      ₹{originalPrice.toLocaleString('en-IN')}
+    </span>
+  </div>
+) : (
+  <span style={{
+    fontWeight: 800,
+    fontSize: 14,
+    color: sel ? '#8B5CF6' : '#374151',
+    textDecoration: hasDiscount ? 'line-through' : 'none',
+    opacity: hasDiscount ? 0.6 : 1
+  }}>
+    ₹{originalPrice.toLocaleString('en-IN')}
+  </span>
+)}
                             </div>
                             {/* Discounted price in light green */}
                             {hasDiscount && (

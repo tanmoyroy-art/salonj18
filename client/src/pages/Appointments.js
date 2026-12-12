@@ -707,6 +707,26 @@ export default function Appointments() {
     }
   };
 
+  const generateBill = async (appointment) => {
+    try {
+      const response = await api.get(`/appointments/${appointment.id}/generate-bill`, {
+        responseType: 'blob'
+      });
+      
+      // Create blob link to download
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `Bill_${appointment.id}_${new Date().getTime()}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to generate bill');
+    }
+  };
+
   const statusColors = {
     scheduled: 'badge-info',
     in_progress: 'badge-warning',
@@ -845,6 +865,9 @@ export default function Appointments() {
                         )}
                         {a.status === 'completed' && a.payment_status !== 'paid' && (
                           <button className="btn btn-primary btn-sm" onClick={() => setPaymentAppt(a)}>💳 Pay</button>
+                        )}
+                        {a.status === 'completed' && a.payment_status === 'paid' && (
+                          <button className="btn btn-secondary btn-sm" onClick={() => generateBill(a)}>📄 Bill</button>
                         )}
                         {a.payment_status === 'pending_verification' && (
                           <button className="btn btn-success btn-sm"

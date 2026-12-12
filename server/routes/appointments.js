@@ -375,4 +375,523 @@ router.get('/:id/upi-details', authenticate, authorize('super_admin', 'reception
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Generate bill for completed appointment
+// router.get('/:id/generate-bill', authenticate, async (req, res) => {
+//   try {
+//     const appointmentId = req.params.id;
+    
+//     // Get appointment details
+//     const appt = await pool.query(`
+//       SELECT a.*,
+//         c.name as customer_name, c.phone as customer_phone, c.email as customer_email,
+//         spec.name as specialist_name,
+//         jsonb_agg(
+//           jsonb_build_object('service_id', s.id, 'service_name', s.name, 'price', aps.price)
+//           ORDER BY aps.id
+//         ) FILTER (WHERE aps.id IS NOT NULL) as services
+//       FROM appointments a
+//       JOIN customers c ON a.customer_id = c.id
+//       LEFT JOIN specialists spec ON a.specialist_id = spec.id
+//       LEFT JOIN appointment_services aps ON a.id = aps.appointment_id
+//       LEFT JOIN services s ON aps.service_id = s.id
+//       WHERE a.id = $1
+//       GROUP BY a.id, c.name, c.phone, c.email, spec.name
+//     `, [appointmentId]);
+
+//     if (!appt.rows.length) {
+//       return res.status(404).json({ error: 'Appointment not found' });
+//     }
+
+//     const appointment = appt.rows[0];
+
+//     // Generate PDF
+//     const PDFDocument = require('pdfkit');
+//     const doc = new PDFDocument({ size: 'A4', margin: 30 });
+
+//     // Set response headers
+//     res.setHeader('Content-Type', 'application/pdf');
+//     res.setHeader('Content-Disposition', `attachment; filename="Bill_${appointmentId}.pdf"`);
+    
+//     res.on('error', (err) => {
+//       console.error('Response error:', err);
+//       doc.destroy();
+//     });
+
+//     doc.on('error', (err) => {
+//       console.error('PDF Document error:', err);
+//       if (!res.headersSent) {
+//         res.status(500).json({ error: 'Failed to generate PDF' });
+//       }
+//       res.end();
+//     });
+
+//     doc.pipe(res);
+
+//     // ═══════════════════════════════════════════════════════════════
+//     // HEADER - SIMPLE & CLEAN
+//     // ═══════════════════════════════════════════════════════════════
+//     doc.fontSize(28).font('Helvetica-Bold').fillColor('#1F2937').text('BILL', { align: 'left' });
+//     doc.moveDown(2);
+
+//     doc.fontSize(12).font('Helvetica-Bold').fillColor('#1F2937').text('J Eighteen Beauty Salon Academy', { align: 'left' });
+//     doc.fontSize(9).font('Helvetica').fillColor('#6B7280').text('Professional Salon Services', { align: 'left' });
+//     doc.moveDown(1);
+
+//     // Divider line
+//     doc.moveTo(30, doc.y).lineTo(565, doc.y).stroke('#E5E7EB').lineWidth(1);
+//     doc.moveDown(2);
+
+//     // ═══════════════════════════════════════════════════════════════
+//     // BILL DETAILS - TWO COLUMNS
+//     // ═══════════════════════════════════════════════════════════════
+//     const leftCol = 30;
+//     const rightCol = 320;
+//     let currentY = doc.y;
+
+//     // LEFT COLUMN - BILL INFO
+//     doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151').text('BILL NO.', leftCol, currentY);
+//     doc.fontSize(11).font('Helvetica-Bold').fillColor('#1F2937').text(`#${appointmentId}`, leftCol, currentY + 15);
+    
+//     currentY += 35;
+//     doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151').text('DATE', leftCol, currentY);
+//     doc.fontSize(10).font('Helvetica').fillColor('#1F2937').text(
+//       new Date(appointment.appointment_date).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' }),
+//       leftCol, currentY + 15
+//     );
+
+//     currentY += 35;
+//     doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151').text('TIME', leftCol, currentY);
+//     doc.fontSize(10).font('Helvetica').fillColor('#1F2937').text(
+//       new Date(appointment.appointment_date).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }),
+//       leftCol, currentY + 15
+//     );
+
+//     // RIGHT COLUMN - CUSTOMER INFO
+//     currentY = doc.y - 70;
+//     doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151').text('CUSTOMER', rightCol, currentY);
+//     doc.fontSize(10).font('Helvetica').fillColor('#1F2937').text(appointment.customer_name, rightCol, currentY + 15);
+    
+//     currentY += 35;
+//     doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151').text('PHONE', rightCol, currentY);
+//     doc.fontSize(10).font('Helvetica').fillColor('#1F2937').text(appointment.customer_phone, rightCol, currentY + 15);
+
+//     currentY += 35;
+//     doc.fontSize(9).font('Helvetica-Bold').fillColor('#374151').text('SPECIALIST', rightCol, currentY);
+//     doc.fontSize(10).font('Helvetica').fillColor('#1F2937').text(appointment.specialist_name || 'N/A', rightCol, currentY + 15);
+
+//     // ═══════════════════════════════════════════════════════════════
+//     // SERVICES TABLE
+//     // ═══════════════════════════════════════════════════════════════
+//     currentY = doc.y + 20;
+    
+//     // Table Header
+//     const headerY = currentY;
+//     doc.rect(30, headerY, 535, 22).fill('#F9FAFB').stroke('#E5E7EB');
+    
+//     doc.fontSize(9).font('Helvetica-Bold').fillColor('#1F2937');
+//     doc.text('Description', 45, headerY + 7);
+//     doc.text('Qty', 350, headerY + 7);
+//     doc.text('Rate', 400, headerY + 7);
+//     doc.text('Amount', 480, headerY + 7, { align: 'right' });
+    
+//     currentY = headerY + 22;
+
+//     // Service rows
+//     let totalServices = 0;
+//     if (appointment.services && Array.isArray(appointment.services)) {
+//       appointment.services.forEach(service => {
+//         const price = parseFloat(service.price || 0);
+//         totalServices += price;
+
+//         doc.rect(30, currentY, 535, 20).stroke('#E5E7EB');
+        
+//         doc.fontSize(9).font('Helvetica').fillColor('#1F2937');
+//         doc.text(service.service_name, 45, currentY + 6);
+//         doc.text('1', 350, currentY + 6);
+//         doc.text(`₹${price.toLocaleString('en-IN')}`, 400, currentY + 6);
+//         doc.text(`₹${price.toLocaleString('en-IN')}`, 480, currentY + 6, { align: 'right' });
+
+//         currentY += 20;
+//       });
+//     }
+
+//     // ═══════════════════════════════════════════════════════════════
+//     // TOTALS
+//     // ═══════════════════════════════════════════════════════════════
+//     currentY += 10;
+
+//     // Subtotal
+//     doc.fontSize(10).font('Helvetica').fillColor('#6B7280');
+//     doc.text('Subtotal', 400, currentY);
+//     doc.text(`₹${totalServices.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 480, currentY, { align: 'right' });
+//     currentY += 18;
+
+//     // Discount line
+//     if (appointment.membership_discount && parseFloat(appointment.membership_discount) > 0) {
+//       doc.fontSize(9).font('Helvetica').fillColor('#059669');
+//       doc.text('Membership Discount (10%)', 400, currentY);
+//       doc.text(`−₹${parseFloat(appointment.membership_discount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 480, currentY, { align: 'right' });
+//       currentY += 16;
+//     }
+
+//     // Total box
+//     doc.rect(400, currentY - 2, 115, 25).fill('#1F2937');
+    
+//     doc.fontSize(10).font('Helvetica-Bold').fillColor('#FFFFFF');
+//     doc.text('TOTAL', 410, currentY + 4);
+    
+//     const totalAmount = parseFloat(appointment.total_amount || totalServices);
+//     doc.fontSize(12).font('Helvetica-Bold').fillColor('#FFFFFF');
+//     doc.text(`₹${totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 480, currentY + 2, { align: 'right' });
+
+//     currentY += 30;
+
+//     // Payment status
+//     if (appointment.payment_status === 'paid') {
+//       const amountPaid = parseFloat(appointment.amount_paid || appointment.total_amount || totalServices);
+//       doc.fontSize(9).font('Helvetica-Bold').fillColor('#059669');
+//       doc.text(`PAID: ₹${amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, 30, currentY);
+//     }
+
+//     // ═══════════════════════════════════════════════════════════════
+//     // FOOTER
+//     // ═══════════════════════════════════════════════════════════════
+//     currentY += 20;
+//     doc.moveTo(30, currentY).lineTo(565, currentY).stroke('#E5E7EB');
+//     currentY += 10;
+
+//     doc.fontSize(8).font('Helvetica').fillColor('#9CA3AF');
+//     doc.text('Thank you for your business!', { align: 'center' });
+//     doc.text(`Bill generated on ${new Date().toLocaleString('en-IN')}`, { align: 'center' });
+
+//     doc.end();
+//   } catch (err) {
+//     console.error('Bill generation error:', err);
+//     if (!res.headersSent) {
+//       res.status(500).json({ error: err.message });
+//     } else {
+//       res.end();
+//     }
+//   }
+// });
+router.get('/:id/generate-bill', authenticate, async (req, res) => {
+  try {
+    const appointmentId = req.params.id;
+
+    // Get appointment details
+    const appt = await pool.query(`
+      SELECT a.*,
+        c.name as customer_name, c.phone as customer_phone, c.email as customer_email,
+        spec.name as specialist_name,
+        jsonb_agg(
+          jsonb_build_object('service_id', s.id, 'service_name', s.name, 'price', aps.price)
+          ORDER BY aps.id
+        ) FILTER (WHERE aps.id IS NOT NULL) as services
+      FROM appointments a
+      JOIN customers c ON a.customer_id = c.id
+      LEFT JOIN specialists spec ON a.specialist_id = spec.id
+      LEFT JOIN appointment_services aps ON a.id = aps.appointment_id
+      LEFT JOIN services s ON aps.service_id = s.id
+      WHERE a.id = $1
+      GROUP BY a.id, c.name, c.phone, c.email, spec.name
+    `, [appointmentId]);
+
+    if (!appt.rows.length) {
+      return res.status(404).json({ error: 'Appointment not found' });
+    }
+
+    const appointment = appt.rows[0];
+
+    const PDFDocument = require('pdfkit');
+    const path = require('path');
+    const fs = require('fs');
+
+    const doc = new PDFDocument({ size: 'A4', margin: 45, autoFirstPage: true });
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="Bill_${appointmentId}.pdf"`);
+
+    res.on('error', (err) => {
+      console.error('Response error:', err);
+      doc.destroy();
+    });
+
+    doc.on('error', (err) => {
+      console.error('PDF Document error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({ error: 'Failed to generate PDF' });
+      }
+      res.end();
+    });
+
+    doc.pipe(res);
+
+    // Palette matching the redesigned bill
+    const primaryPink = '#B81D6C';
+    const accentPink = '#F059A8';
+    const softPinkBg = '#FFF5FA';
+    const totalPinkBg = '#FFF0F7';
+    const zebraPinkBg = '#FFFAFD';
+    const borderPink = '#F3D5E6';
+    const rowBorderPink = '#F5DCE9';
+    const darkText = '#261B22';
+    const subtitleText = '#6D4C60';
+    const summaryLabelText = '#5A3E4F';
+    const footerText = '#64748B';
+
+    const leftEdge = 45;
+    const rightEdge = 550;
+    const contentWidth = rightEdge - leftEdge; // 505pt
+
+    // ═══════════════════════════════════════════════════════════════
+    // 1. MASTHEAD (LOGO + BRAND + BILL BADGE)
+    // ═══════════════════════════════════════════════════════════════
+    let y = 45;
+    const logoPath = path.join(__dirname, '..', 'assets', 'logo2.png');
+
+    let textStartX = leftEdge;
+    if (fs.existsSync(logoPath)) {
+      doc.image(logoPath, leftEdge, y, { width: 58 });
+      textStartX = leftEdge + 70;
+    }
+
+    doc.font('Times-Bold').fontSize(17).fillColor(primaryPink)
+      .text('J Eighteen Beauty Salon Academy', textStartX, y + 4, { lineBreak: false });
+
+    doc.font('Times-Italic').fontSize(10.5).fillColor(subtitleText)
+      .text('Professional Salon Services', textStartX, y + 26, { lineBreak: false });
+
+    // Right Bill Badge with left accent bar
+    const badgeX = 415;
+    doc.moveTo(badgeX, y).lineTo(badgeX, y + 44).strokeColor(accentPink).lineWidth(2.5).stroke();
+
+    doc.font('Times-Bold').fontSize(9.5).fillColor(primaryPink)
+      .text('BILL', badgeX + 12, y + 2, { width: rightEdge - (badgeX + 12), align: 'right', lineBreak: false });
+
+    doc.font('Times-Bold').fontSize(15).fillColor(darkText)
+      .text(`BILL NO. #${appointmentId}`, badgeX + 12, y + 18, { width: rightEdge - (badgeX + 12), align: 'right', lineBreak: false });
+
+    y += 58;
+    doc.moveTo(leftEdge, y).lineTo(rightEdge, y).strokeColor(accentPink).lineWidth(1.5).stroke();
+
+    // ═══════════════════════════════════════════════════════════════
+    // 2. METADATA TABLE (DATE, TIME, CUSTOMER, PHONE, SPECIALIST)
+    // ═══════════════════════════════════════════════════════════════
+    y += 18;
+    const metaHeaders = ['DATE', 'TIME', 'CUSTOMER', 'PHONE', 'SPECIALIST'];
+    const metaValues = [
+      new Date(appointment.appointment_date).toLocaleDateString('en-IN', {
+        year: 'numeric', month: 'long', day: 'numeric'
+      }),
+      new Date(appointment.appointment_date).toLocaleTimeString('en-IN', {
+        hour: '2-digit', minute: '2-digit', hour12: true
+      }),
+      appointment.customer_name || 'N/A',
+      appointment.customer_phone || 'N/A',
+      appointment.specialist_name || 'N/A'
+    ];
+    const metaColWidths = [105, 75, 130, 95, 100]; // sum = 505
+
+    const metaHeaderH = 22;
+    const metaValueH = 26;
+
+    // Header row background & borders
+    let colX = leftEdge;
+    for (let i = 0; i < metaHeaders.length; i++) {
+      const w = metaColWidths[i];
+      doc.rect(colX, y, w, metaHeaderH).fillAndStroke(softPinkBg, borderPink);
+      doc.font('Times-Bold').fontSize(8.5).fillColor('#9E185D')
+        .text(metaHeaders[i], colX + 7, y + 7, { width: w - 14, lineBreak: false });
+      colX += w;
+    }
+
+    y += metaHeaderH;
+
+    // Value row background & borders
+    colX = leftEdge;
+    for (let i = 0; i < metaValues.length; i++) {
+      const w = metaColWidths[i];
+      doc.rect(colX, y, w, metaValueH).fillAndStroke('#FFFFFF', borderPink);
+      doc.font('Times-Roman').fontSize(9.5).fillColor(darkText)
+        .text(String(metaValues[i]), colX + 7, y + 8, { width: w - 14, lineBreak: false });
+      colX += w;
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // 3. SERVICE DETAILS SECTION & TABLE
+    // ═══════════════════════════════════════════════════════════════
+    y += metaValueH + 22;
+
+    doc.font('Times-Bold').fontSize(13).fillColor(primaryPink)
+      .text('Service Details', leftEdge, y, { lineBreak: false });
+
+    y += 20;
+    doc.moveTo(leftEdge, y - 3).lineTo(rightEdge, y - 3).strokeColor(borderPink).lineWidth(1).stroke();
+
+    const descColX = leftEdge;
+    const descColW = 285;
+    const qtyColX = leftEdge + descColW;
+    const qtyColW = 50;
+    const rateColX = qtyColX + qtyColW;
+    const rateColW = 85;
+    const amtColX = rateColX + rateColW;
+    const amtColW = 85; // total 505
+
+    const srvHeaderH = 26;
+    doc.rect(leftEdge, y, contentWidth, srvHeaderH).fillAndStroke(primaryPink, primaryPink);
+
+    doc.font('Times-Bold').fontSize(10).fillColor('#FFFFFF');
+    doc.text('Description', descColX + 10, y + 8, { width: descColW - 14, align: 'left', lineBreak: false });
+    doc.text('Qty', qtyColX, y + 8, { width: qtyColW, align: 'center', lineBreak: false });
+    doc.text('Rate', rateColX, y + 8, { width: rateColW - 10, align: 'right', lineBreak: false });
+    doc.text('Amount', amtColX, y + 8, { width: amtColW - 10, align: 'right', lineBreak: false });
+
+    y += srvHeaderH;
+
+    let totalServices = 0;
+    const servicesList = Array.isArray(appointment.services) ? appointment.services : [];
+    const maxTableBottomY = 610; // keeps room for summary + thank-you note + footer on page 1
+
+    servicesList.forEach((service, idx) => {
+      if (y + 24 > maxTableBottomY) return;
+
+      const qty = parseInt(service.qty || 1, 10) || 1;
+      const rate = parseFloat(service.price || 0);
+      const amount = rate * qty;
+      totalServices += amount;
+
+      const rowH = 24;
+      const rowBg = idx % 2 === 1 ? zebraPinkBg : '#FFFFFF';
+
+      doc.rect(leftEdge, y, contentWidth, rowH).fill(rowBg);
+      doc.moveTo(leftEdge, y + rowH).lineTo(rightEdge, y + rowH)
+        .strokeColor(rowBorderPink).lineWidth(0.8).stroke();
+
+      doc.font('Times-Roman').fontSize(10).fillColor(darkText);
+      doc.text(service.service_name || '', descColX + 10, y + 7, { width: descColW - 16, align: 'left', lineBreak: false });
+      doc.text(String(qty), qtyColX, y + 7, { width: qtyColW, align: 'center', lineBreak: false });
+      doc.text(rate.toLocaleString('en-IN'), rateColX, y + 7, { width: rateColW - 10, align: 'right', lineBreak: false });
+      doc.text(amount.toLocaleString('en-IN'), amtColX, y + 7, { width: amtColW - 10, align: 'right', lineBreak: false });
+
+      y += rowH;
+    });
+
+    // ═══════════════════════════════════════════════════════════════
+    // 4. SUMMARY TABLE (SUBTOTAL, DISCOUNT, TOTAL, PAID)
+    // ═══════════════════════════════════════════════════════════════
+    y += 18;
+
+    const discountAmount = appointment.membership_discount
+      ? parseFloat(appointment.membership_discount)
+      : 0;
+    const totalAmount = appointment.total_amount !== undefined && appointment.total_amount !== null
+      ? parseFloat(appointment.total_amount)
+      : Math.max(0, totalServices - discountAmount);
+
+    const summaryRows = [
+      {
+        label: 'Subtotal',
+        value: totalServices.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        type: 'normal'
+      }
+    ];
+
+    if (discountAmount > 0) {
+      summaryRows.push({
+        label: 'Membership Discount (10%)',
+        value: discountAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        type: 'normal'
+      });
+    }
+
+    summaryRows.push({
+      label: 'TOTAL',
+      value: totalAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      type: 'total'
+    });
+
+    if (appointment.payment_status === 'paid') {
+      const amountPaid = appointment.amount_paid !== undefined && appointment.amount_paid !== null
+        ? parseFloat(appointment.amount_paid)
+        : totalAmount;
+
+      summaryRows.push({
+        label: 'PAID',
+        value: amountPaid.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        type: 'paid'
+      });
+    }
+
+    const sumRowH = 26;
+    const sumValColW = 140;
+    const sumLabelColW = contentWidth - sumValColW;
+
+    summaryRows.forEach((row) => {
+      if (row.type === 'normal') {
+        doc.rect(leftEdge, y, sumLabelColW, sumRowH).fillAndStroke(zebraPinkBg, borderPink);
+        doc.rect(leftEdge + sumLabelColW, y, sumValColW, sumRowH).fillAndStroke('#FFFFFF', borderPink);
+
+        doc.font('Times-Roman').fontSize(10).fillColor(summaryLabelText)
+          .text(row.label, leftEdge + 12, y + 8, { width: sumLabelColW - 20, align: 'left', lineBreak: false });
+        doc.font('Times-Roman').fontSize(10).fillColor(darkText)
+          .text(row.value, leftEdge + sumLabelColW, y + 8, { width: sumValColW - 12, align: 'right', lineBreak: false });
+      } else if (row.type === 'total') {
+        doc.rect(leftEdge, y, contentWidth, sumRowH).fillAndStroke(totalPinkBg, accentPink);
+
+        doc.font('Times-Bold').fontSize(11).fillColor('#9E185D')
+          .text(row.label, leftEdge + 12, y + 7, { width: sumLabelColW - 20, align: 'left', lineBreak: false });
+        doc.font('Times-Bold').fontSize(11).fillColor('#9E185D')
+          .text(row.value, leftEdge + sumLabelColW, y + 7, { width: sumValColW - 12, align: 'right', lineBreak: false });
+      } else if (row.type === 'paid') {
+        doc.rect(leftEdge, y, contentWidth, sumRowH).fillAndStroke(primaryPink, primaryPink);
+
+        doc.font('Times-Bold').fontSize(11).fillColor('#FFFFFF')
+          .text(row.label, leftEdge + 12, y + 7, { width: sumLabelColW - 20, align: 'left', lineBreak: false });
+        doc.font('Times-Bold').fontSize(11).fillColor('#FFFFFF')
+          .text(row.value, leftEdge + sumLabelColW, y + 7, { width: sumValColW - 12, align: 'right', lineBreak: false });
+      }
+
+      y += sumRowH;
+    });
+
+    // ═══════════════════════════════════════════════════════════════
+    // 5. THANK YOU NOTE & PAGE FOOTER (SAFE SINGLE-PAGE POSITION)
+    // ═══════════════════════════════════════════════════════════════
+    const thankYouY = Math.min(y + 20, 738);
+    doc.font('Times-Italic').fontSize(11).fillColor('#9E185D')
+      .text('Thank you for your business!', leftEdge, thankYouY, {
+        width: contentWidth,
+        align: 'center',
+        lineBreak: false
+      });
+
+    const footerY = 772; // safely inside A4 (841.89pt) with 45pt bottom margin
+    doc.moveTo(leftEdge, footerY - 8).lineTo(rightEdge, footerY - 8)
+      .strokeColor(borderPink).lineWidth(1).stroke();
+
+    doc.font('Times-Roman').fontSize(8.5).fillColor(footerText)
+      .text(`Bill generated on ${new Date().toLocaleString('en-IN')}`, leftEdge, footerY, {
+        width: 350,
+        align: 'left',
+        lineBreak: false
+      });
+
+    doc.font('Times-Roman').fontSize(8.5).fillColor(footerText)
+      .text('Page 1 of 1', leftEdge, footerY, {
+        width: contentWidth,
+        align: 'right',
+        lineBreak: false
+      });
+
+    doc.end();
+  } catch (err) {
+    console.error('Bill generation error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: err.message });
+    } else {
+      res.end();
+    }
+  }
+});
+
 module.exports = router;

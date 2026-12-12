@@ -20,7 +20,7 @@ app.use((req, res, next) => {
     }
   } else {
     // Other endpoints restricted to CLIENT_URL
-    const clientUrl = process.env.CLIENT_URL || 'http://localhost:3000';
+    const clientUrl = process.env.CLIENT_URL || 'https://j18.in';
     res.header('Access-Control-Allow-Origin', clientUrl);
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
