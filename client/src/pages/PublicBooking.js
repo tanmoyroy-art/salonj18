@@ -606,6 +606,40 @@ const validate = () => {
               <span style={{ fontSize: "18px" }}>🔄</span>
             </button>
             <button
+              onClick={() => window.location.href = '/today-appointments'}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "10px",
+                padding: "10px 26px",
+                background: "linear-gradient(135deg, #FCD34D, #FBBF24)",
+                color: "#92400E",
+                border: "1px solid #F59E0B",
+                borderRadius: "14px",
+                fontSize: "16px",
+                fontWeight: "700",
+                cursor: "pointer",
+                boxShadow: "0 8px 20px rgba(251,191,36,0.3)",
+                transition: "all 0.3s ease",
+                letterSpacing: "0.3px",
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = "linear-gradient(135deg, #FBBF24, #F59E0B)";
+                e.currentTarget.style.transform = "translateY(-2px)";
+                e.currentTarget.style.boxShadow = "0 12px 25px rgba(251,191,36,0.4)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "linear-gradient(135deg, #FCD34D, #FBBF24)";
+                e.currentTarget.style.transform = "translateY(0)";
+                e.currentTarget.style.boxShadow = "0 8px 20px rgba(251,191,36,0.3)";
+              }}
+              title="View and manage today's appointments"
+            >
+              <span style={{ fontSize: "20px" }}>📋</span>
+              <span>Today's Appointments</span>
+            </button>
+            <button
               onClick={() => setOpen(true)}
               style={{
                 display: "inline-flex",
@@ -661,15 +695,40 @@ const validate = () => {
                   {!phoneLooking && customer && <span style={{...sfx,color:'#059669'}}>✓</span>}
                 </div>
                 {customer && (
-                  <div style={{ marginTop:8, padding:'8px 12px', background:'#ECFDF5', border:'1px solid #A7F3D0', borderRadius:8, fontSize:13, color:'#065F46' }}>
-                    ✅ Welcome back, <strong>{customer.name}</strong>! Details filled in.
-                    {customer.membership_name && (
-                      <span style={{ marginLeft:8, background:TIER_STYLE[customer.tier]?.bg, color:TIER_STYLE[customer.tier]?.color, padding:'1px 8px', borderRadius:100, fontWeight:700, fontSize:12 }}>
-                        {TIER_STYLE[customer.tier]?.icon} {customer.membership_name}
-                      </span>
+                  <div style={{ marginTop:8, padding:'12px 14px', background:'#ECFDF5', border:'1px solid #A7F3D0', borderRadius:8, fontSize:13, color:'#065F46' }}>
+                    <div style={{ marginBottom:8 }}>
+                      ✅ Welcome back, <strong>{customer.name}</strong>! Details filled in.
+                      {customer.membership_name && (
+                        <span style={{ marginLeft:8, background:TIER_STYLE[customer.tier]?.bg, color:TIER_STYLE[customer.tier]?.color, padding:'1px 8px', borderRadius:100, fontWeight:700, fontSize:12 }}>
+                          {TIER_STYLE[customer.tier]?.icon} {customer.membership_name}
+                        </span>
+                      )}
+                    </div>
+                    
+                    {customer.membership_id && customer.membership_end && (
+                      <div style={{ marginBottom:6, fontSize:12, fontWeight:600 }}>
+                        🎫 Member #<strong>{String(customer.membership_id).padStart(5, '0')}</strong>
+                      </div>
                     )}
+                    
+                    {customer.membership_id && customer.membership_end && (
+                      <div style={{ marginBottom:6, fontSize:12 }}>
+                        📅 Expires: <strong>{new Date(customer.membership_end).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })}</strong>
+                        {(() => {
+                          const today = new Date();
+                          const endDate = new Date(customer.membership_end);
+                          const daysLeft = Math.ceil((endDate - today) / (1000 * 60 * 60 * 24));
+                          return (
+                            <span style={{ marginLeft:8, fontWeight:700 }}>
+                              ({daysLeft > 0 ? `${daysLeft} days left` : 'Expired'})
+                            </span>
+                          );
+                        })()}
+                      </div>
+                    )}
+                    
                     {customer.total_points > 0 && (
-                      <div style={{ marginTop:4, fontSize:12 }}>⭐ Points balance: <strong>{parseFloat(customer.total_points).toFixed(1)} pts</strong></div>
+                      <div style={{ fontSize:12 }}>⭐ Points balance: <strong>{parseFloat(customer.total_points).toFixed(1)} pts</strong></div>
                     )}
                   </div>
                 )}

@@ -119,6 +119,53 @@ CREATE TABLE IF NOT EXISTS payment_orders (
   updated_at TIMESTAMP DEFAULT NOW()
 );
 
+-- 7. Add cash+upi payment method and columns for split payments
+ALTER TABLE appointments DROP CONSTRAINT IF EXISTS appointments_payment_method_check;
+ALTER TABLE appointments ADD CONSTRAINT appointments_payment_method_check CHECK (payment_method IN ('cash', 'card', 'upi', 'cash+upi', 'other'));
+
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS cash_amount DECIMAL(10,2) DEFAULT 0;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS upi_amount DECIMAL(10,2) DEFAULT 0;
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS upi_utr VARCHAR(50);
+
+-- 7b. Add membership_cost column to track membership purchase amount
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS membership_cost DECIMAL(10,2) DEFAULT 0;
+
+-- 8. WhatsApp configuration tables
+CREATE TABLE IF NOT EXISTS whatsapp_config (
+  id SERIAL PRIMARY KEY,
+  salon_id INTEGER DEFAULT 1,
+  is_enabled BOOLEAN DEFAULT FALSE,
+  phone_number_id VARCHAR(100),
+  access_token VARCHAR(500),
+  verify_token VARCHAR(100),
+  api_version VARCHAR(20) DEFAULT 'v25.0',
+  updated_by INTEGER REFERENCES users(id),
+  updated_at TIMESTAMP DEFAULT NOW(),
+  UNIQUE(salon_id)
+);
+
+CREATE TABLE IF NOT EXISTS whatsapp_message_templates (
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  content TEXT NOT NULL,
+  variables TEXT,  -- JSON: ['name', 'amount', 'upi_id']
+  is_default BOOLEAN DEFAULT FALSE,
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS whatsapp_messages (
+  id SERIAL PRIMARY KEY,
+  appointment_id INTEGER REFERENCES appointments(id) ON DELETE CASCADE,
+  customer_phone VARCHAR(15) NOT NULL,
+  template_id INTEGER REFERENCES whatsapp_message_templates(id),
+  message_content TEXT NOT NULL,
+  status VARCHAR(20) DEFAULT 'sent' CHECK (status IN ('sent', 'delivered', 'read', 'failed')),
+  error_message TEXT,
+  sent_at TIMESTAMP DEFAULT NOW(),
+  delivered_at TIMESTAMP,
+  read_at TIMESTAMP
+);
+
 SELECT 'Migration complete! All tables are up to date.' as result;
 
 -- ============================================================

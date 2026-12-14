@@ -21,6 +21,8 @@ import Courses from './pages/Courses';
 import EnrollmentDetails from './pages/EnrollmentDetails';
 import CourseEnrollment from './pages/CourseEnrollment';
 import PublicBooking from './pages/PublicBooking';
+import TodaysAppointments from './pages/TodaysAppointments';
+import WhatsAppSettings from './pages/WhatsAppSettings';
 import { Toaster } from 'react-hot-toast';
 
 function RequireAuth({ children, roles }) {
@@ -48,6 +50,7 @@ function AppRoutes() {
     <Routes>
       {/* Public pages — no login needed */}
       <Route path="/appointment" element={<PublicBooking />} />
+      <Route path="/today-appointments" element={<TodaysAppointments />} />
       <Route path="/enroll" element={<CourseEnrollment />} />
 
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
@@ -137,6 +140,12 @@ function AppRoutes() {
       <Route path="/users" element={
         <RequireAuth roles={['super_admin']}>
           <AppLayout><Users /></AppLayout>
+        </RequireAuth>
+      } />
+
+      <Route path="/whatsapp-settings" element={
+        <RequireAuth roles={['super_admin']}>
+          <AppLayout><WhatsAppSettings /></AppLayout>
         </RequireAuth>
       } />
 

@@ -337,5 +337,8 @@ CREATE TABLE IF NOT EXISTS offer_services (
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS offer_id INTEGER REFERENCES offers(id);
 ALTER TABLE appointments ADD COLUMN IF NOT EXISTS offer_discount DECIMAL(10,2) DEFAULT 0;
 
+-- Track membership cost (when membership purchased with appointment)
+ALTER TABLE appointments ADD COLUMN IF NOT EXISTS membership_cost DECIMAL(10,2) DEFAULT 0;
+
 CREATE INDEX IF NOT EXISTS idx_offers_dates ON offers(start_date, end_date);
 CREATE INDEX IF NOT EXISTS idx_offer_services_offer ON offer_services(offer_id);

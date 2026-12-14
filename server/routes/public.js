@@ -258,14 +258,14 @@ router.post('/book', async (req, res) => {
     const totalDiscount = offerDiscount + membershipDiscount;
     const payable = totalAmount - totalDiscount + membershipCost;
 
-    // Create appointment
+    // Create appointment with TOTAL including membership cost (but discount only on services)
     const appt = await client.query(
       `INSERT INTO appointments
          (customer_id, specialist_id, appointment_date, total_amount,
-          membership_discount, membership_id, offer_id, offer_discount, notes)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+          membership_discount, membership_id, offer_id, offer_discount, membership_cost, notes)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
       [customerId, specialist_id || null, appointment_date,
-       totalAmount, membershipDiscount, membershipId, offerId, offerDiscount, notes || null]
+       (totalAmount - totalDiscount) + membershipCost, membershipDiscount, membershipId, offerId, offerDiscount, membershipCost, notes || null]
     );
 
     // Add services

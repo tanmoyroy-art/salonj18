@@ -47,6 +47,70 @@ router.get('/', authenticate, async (req, res) => {
   } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+// Get today's appointments (PUBLIC - for TodaysAppointments page)
+router.get('/today', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        a.id,
+        a.customer_id,
+        a.appointment_date,
+        a.total_amount,
+        a.membership_cost,
+        COALESCE(SUM(aps.price), 0) as services_total,
+        -- Calculate membership discount dynamically and round to 2 decimals
+        ROUND(
+          CASE 
+            -- If appointment has membership_cost (new booking with membership), use it
+            WHEN a.membership_cost > 0 THEN a.membership_discount
+            -- If customer has active membership, apply discount on services only
+            WHEN cm.id IS NOT NULL THEN ROUND((COALESCE(SUM(aps.price), 0) * mp.discount_percent / 100)::NUMERIC, 2)
+            ELSE 0
+          END::NUMERIC, 2
+        ) as total_discount,
+        ROUND(
+          (COALESCE(SUM(aps.price), 0) - 
+            CASE 
+              WHEN a.membership_cost > 0 THEN a.membership_discount
+              WHEN cm.id IS NOT NULL THEN ROUND((COALESCE(SUM(aps.price), 0) * mp.discount_percent / 100)::NUMERIC, 2)
+              ELSE 0
+            END +
+            a.membership_cost
+          )::NUMERIC, 2
+        ) as net_payable,
+        a.amount_paid,
+        a.payment_status,
+        a.payment_method,
+        a.cash_amount,
+        a.upi_amount,
+        a.upi_utr,
+        c.name as customer_name,
+        c.phone as customer_phone,
+        c.email as customer_email,
+        jsonb_agg(
+          jsonb_build_object('id', s.id, 'name', s.name, 'price', aps.price)
+          ORDER BY aps.id
+        ) FILTER (WHERE aps.id IS NOT NULL) as services
+      FROM appointments a
+      JOIN customers c ON a.customer_id = c.id
+      LEFT JOIN appointment_services aps ON a.id = aps.appointment_id
+      LEFT JOIN services s ON aps.service_id = s.id
+      -- Join with active membership to get discount (only for existing members, not new purchases)
+      LEFT JOIN customer_memberships cm ON a.customer_id = cm.customer_id 
+        AND a.membership_cost = 0
+        AND cm.status = 'active' 
+        AND CURRENT_DATE BETWEEN cm.start_date AND cm.end_date
+      LEFT JOIN membership_plans mp ON cm.plan_id = mp.id
+      WHERE DATE(a.appointment_date) = CURRENT_DATE
+      GROUP BY a.id, c.name, c.phone, c.email, mp.discount_percent, a.membership_discount, a.membership_cost, cm.id
+      ORDER BY a.appointment_date ASC
+    `);
+    res.json(result.rows);
+  } catch (err) { 
+    res.status(500).json({ error: err.message }); 
+  }
+});
+
 // Create appointment — auto membership discount
 router.post('/', authenticate, authorize('super_admin', 'receptionist'), async (req, res) => {
   const client = await pool.connect();
@@ -245,15 +309,37 @@ router.patch('/:id/status', authenticate, async (req, res) => {
 });
 
 // Process payment — with optional points redemption + auto points award after
-router.patch('/:id/payment', authenticate, authorize('super_admin', 'receptionist'), async (req, res) => {
+// NO AUTH REQUIRED - Called from public TodaysAppointments page by receptionists
+router.patch('/:id/payment', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const { payment_method, amount_paid, extra_discount, redeem_points, redeem_cashback } = req.body;
+    const { payment_method, amount_paid, extra_discount, redeem_points, redeem_cashback, cash_amount, upi_amount, upi_utr } = req.body;
 
     const appt = await client.query('SELECT * FROM appointments WHERE id=$1', [req.params.id]);
     if (!appt.rows.length) throw new Error('Appointment not found');
     const a = appt.rows[0];
+
+    // Prevent editing if already paid
+    if (a.payment_status === 'paid') {
+      throw new Error('This appointment is already paid. Cannot modify payment.');
+    }
+
+    // Validation for cash+upi
+    if (payment_method === 'cash+upi') {
+      if (!cash_amount || parseFloat(cash_amount) <= 0) {
+        throw new Error('Cash amount must be greater than 0 for cash+upi method');
+      }
+      if (!upi_amount || parseFloat(upi_amount) <= 0) {
+        throw new Error('UPI amount must be greater than 0 for cash+upi method');
+      }
+      if (!upi_utr || upi_utr.toString().length < 12) {
+        throw new Error('UTR number must be at least 12 digits');
+      }
+    }
+
+    // Use authenticated user ID if available (admin), otherwise use system user (1)
+    const performedByUserId = req.user?.id || 1;
 
     const membershipDiscount = parseFloat(a.membership_discount || 0);
     const extraDiscount      = parseFloat(extra_discount || 0);
@@ -265,39 +351,69 @@ router.patch('/:id/payment', authenticate, authorize('super_admin', 'receptionis
     // Redeem points if requested
     if (redeem_points && parseFloat(redeem_points) > 0) {
       pointsRedeemed = parseFloat(redeem_points);
-      pointsDiscount = await redeemPoints(client, a.id, a.customer_id, pointsRedeemed, req.user.id);
+      pointsDiscount = await redeemPoints(client, a.id, a.customer_id, pointsRedeemed, performedByUserId);
     }
 
-    // const totalDiscount = membershipDiscount + extraDiscount + pointsDiscount;
     // Redeem cashback if requested
     if (redeem_cashback && parseFloat(redeem_cashback) > 0) {
       cashbackRedeemed = parseFloat(redeem_cashback);
-      cashbackDiscount = await redeemCashback(client, a.id, a.customer_id, cashbackRedeemed, req.user.id);
+      cashbackDiscount = await redeemCashback(client, a.id, a.customer_id, cashbackRedeemed, performedByUserId);
     }
-    const totalDiscount = membershipDiscount + extraDiscount + pointsDiscount + cashbackDiscount;
+    const totalDiscount = extraDiscount + pointsDiscount + cashbackDiscount;
     const netPayable    = Math.max(0, parseFloat(a.total_amount) - totalDiscount);
     const paid          = parseFloat(amount_paid || 0);
     const paymentStatus = paid >= netPayable ? 'paid' : paid > 0 ? 'partial' : 'pending';
 
-    await client.query(
-      `UPDATE appointments
-       SET payment_method=$1, amount_paid=$2, discount=$3, payment_status=$4, updated_at=NOW()
-       WHERE id=$5`,
-      [payment_method, paid, totalDiscount, paymentStatus, a.id]
-    );
+    // Update appointment with payment details
+    const updateQuery = payment_method === 'cash+upi'
+      ? `UPDATE appointments
+         SET payment_method=$1, amount_paid=$2, discount=$3, payment_status=$4,
+             cash_amount=$5, upi_amount=$6, upi_utr=$7, updated_at=NOW()
+         WHERE id=$8`
+      : `UPDATE appointments
+         SET payment_method=$1, amount_paid=$2, discount=$3, payment_status=$4,
+             updated_at=NOW()
+         WHERE id=$5`;
 
-    // Award points ONLY when fully paid (on the actual amount paid, after all discounts)
+    const updateParams = payment_method === 'cash+upi'
+      ? [payment_method, paid, totalDiscount, paymentStatus, cash_amount, upi_amount, upi_utr, a.id]
+      : [payment_method, paid, totalDiscount, paymentStatus, a.id];
+
+    await client.query(updateQuery, updateParams);
+
+    // Award points ONLY when fully paid
     let pointsEarned = 0;
     if (paymentStatus === 'paid') {
-      pointsEarned = await awardPointsAfterPayment(client, a.id, a.customer_id, paid, req.user.id);
+      pointsEarned = await awardPointsAfterPayment(client, a.id, a.customer_id, paid, performedByUserId);
     }
     // Award first-visit cashback
     let cashbackEarned = 0;
     if (paymentStatus === 'paid') {
-      cashbackEarned = await awardFirstVisitCashback(client, a.id, a.customer_id, paid, req.user.id);
+      cashbackEarned = await awardFirstVisitCashback(client, a.id, a.customer_id, paid, performedByUserId);
     }
 
     await client.query('COMMIT');
+
+    // If payment marked as PAID and WhatsApp enabled, trigger message
+    let whatsappResult = { skipped: true };
+    if (paymentStatus === 'paid') {
+      try {
+        const WhatsAppService = require('../services/whatsappService');
+        const isEnabled = await WhatsAppService.isEnabled();
+        
+        if (isEnabled) {
+          // Get customer phone
+          const custResult = await pool.query('SELECT phone FROM customers WHERE id=$1', [a.customer_id]);
+          if (custResult.rows.length) {
+            const customerPhone = custResult.rows[0].phone;
+            whatsappResult = await WhatsAppService.sendBillWithMessage(a.id, customerPhone);
+          }
+        }
+      } catch (err) {
+        console.error('⚠️ [Payment] WhatsApp send failed (non-blocking):', err.message);
+        whatsappResult = { error: err.message, skipped: true };
+      }
+    }
 
     res.json({
       message: 'Payment processed',
@@ -309,6 +425,9 @@ router.patch('/:id/payment', authenticate, authorize('super_admin', 'receptionis
       points_earned: pointsEarned,
       cashback_earned: cashbackEarned,
       cashback_redeemed: cashbackRedeemed,
+      whatsapp_sent: whatsappResult.success || false,
+      whatsapp_message_id: whatsappResult.message_id || null,
+      whatsapp_status: whatsappResult.status || 'skipped'
     });
   } catch (err) {
     await client.query('ROLLBACK');

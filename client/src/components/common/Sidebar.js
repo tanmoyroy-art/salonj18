@@ -23,6 +23,7 @@ const navConfig = {
     ]},
     { section: 'System', links: [
       { icon: '👤', label: 'Users', path: '/users' },
+      { icon: '📱', label: 'WhatsApp Settings', path: '/whatsapp-settings' },
     ]},
   ],
   receptionist: [
