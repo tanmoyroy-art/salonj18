@@ -49,13 +49,18 @@ router.patch('/config', authenticate, authorize('super_admin'), async (req, res)
       updated_by: req.user.id
     });
 
+    if (!config) {
+      return res.status(400).json({ error: 'Failed to save configuration - no data returned' });
+    }
+
     res.json({
       message: 'Configuration saved successfully',
       is_enabled: config.is_enabled,
       phone_number_id: config.phone_number_id
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('❌ [WhatsApp] PATCH /config error:', err);
+    res.status(500).json({ error: err.message, stack: err.stack });
   }
 });
 
