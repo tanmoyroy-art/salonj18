@@ -51,6 +51,8 @@ app.use('/api/payment', require('./routes/payment'));
 app.use('/api/offers', require('./routes/offers'));
 app.use('/api/page-view', require('./routes/pageview'));
 app.use('/api/courses', require('./routes/courses'));
+// app.use('/api/whatsapp', require('./routes/whatsapp'));
+app.use('/api/meta', require('./routes/meta-webhook'));
 
 // Health check
 app.get('/api/health', (req, res) => {
