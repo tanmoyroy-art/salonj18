@@ -675,6 +675,90 @@ class WhatsAppService {
   }
 
   /**
+   * Send notification to admin about new booking
+   */
+  static async sendAdminNotification(appointmentData) {
+    try {
+      const adminNumber = process.env.ADMIN_WHATSAPP_NUMBER;
+      
+      if (!adminNumber) {
+        console.log('⚠️ [WhatsApp] Admin WhatsApp number not configured, skipping notification');
+        return { success: true, skipped: true, reason: 'Admin number not configured' };
+      }
+
+      const isEnabled = await this.isEnabled();
+      if (!isEnabled) {
+        console.log('⚠️ [WhatsApp] WhatsApp is not enabled, skipping admin notification');
+        return { success: true, skipped: true, reason: 'WhatsApp not enabled' };
+      }
+
+      // Format appointment details for notification
+      const appointmentDate = new Date(appointmentData.appointment_date);
+      const dateStr = appointmentDate.toLocaleDateString('en-IN', { 
+        day: '2-digit', 
+        month: 'short', 
+        year: 'numeric' 
+      });
+      const timeStr = appointmentDate.toLocaleTimeString('en-IN', { 
+        hour: '2-digit', 
+        minute: '2-digit', 
+        hour12: true 
+      });
+
+      // Build services list
+      let servicesList = 'N/A';
+      if (appointmentData.services && appointmentData.services.length > 0) {
+        servicesList = appointmentData.services
+          .map(s => `• ${s.name} - ₹${parseFloat(s.price).toLocaleString('en-IN')}`)
+          .join('\n   ');
+      }
+
+      // Format message
+      const messageText = `📱 NEW APPOINTMENT BOOKING 📱
+
+👤 Customer: ${appointmentData.customer_name}
+📞 Phone: ${appointmentData.customer_phone}
+📅 Date: ${dateStr}
+⏰ Time: ${timeStr}
+💇 Services:
+   ${servicesList}
+${appointmentData.membership_cost > 0 ? `💳 Membership: +₹${parseFloat(appointmentData.membership_cost).toLocaleString('en-IN')}\n` : ''}${appointmentData.total_discount > 0 ? `💰 Discount: -₹${parseFloat(appointmentData.total_discount).toFixed(2)}\n` : ''}
+💰 Total Amount: ₹${parseFloat(appointmentData.payable).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+🎫 Booking ID: #${appointmentData.appointment_id}
+
+(Automated notification)`;
+
+      console.log(`📱 [WhatsApp] Sending admin notification to ${adminNumber}...`);
+
+      // Send message
+      const result = await this.sendMessage(adminNumber, messageText);
+
+      if (result.success) {
+        console.log(`✅ [WhatsApp] Admin notification sent successfully. Message ID: ${result.message_id}`);
+        return {
+          success: true,
+          message_id: result.message_id,
+          status: 'sent'
+        };
+      } else {
+        console.warn(`⚠️ [WhatsApp] Admin notification failed:`, result.error);
+        return {
+          success: false,
+          error: result.error,
+          status: 'failed'
+        };
+      }
+    } catch (err) {
+      console.error('❌ [WhatsApp] Send admin notification error:', err.message);
+      return {
+        success: false,
+        error: err.message,
+        status: 'failed'
+      };
+    }
+  }
+
+  /**
    * Send bill with message
    */
   static async sendBillWithMessage(appointmentId, customerPhone) {

@@ -329,6 +329,29 @@ router.post('/book', async (req, res) => {
     }
 
     await client.query('COMMIT');
+
+    // Send admin notification asynchronously (non-blocking)
+    try {
+      const WhatsAppService = require('../services/whatsappService');
+      const adminNotificationData = {
+        appointment_id: appt.rows[0].id,
+        customer_name: customer.name,
+        customer_phone: customer.phone,
+        appointment_date: appointment_date,
+        services: serviceDetails,
+        membership_cost: membershipCost,
+        total_discount: totalDiscount,
+        payable: payable
+      };
+      
+      // Send notification in background (don't await, don't fail if error)
+      WhatsAppService.sendAdminNotification(adminNotificationData).catch(err => {
+        console.error('❌ [ADMIN NOTIFICATION] Error sending notification:', err.message);
+      });
+    } catch (err) {
+      console.error('❌ [ADMIN NOTIFICATION] Failed to initiate notification:', err.message);
+    }
+
     res.status(201).json({
       success: true,
       appointment_id: appt.rows[0].id,
