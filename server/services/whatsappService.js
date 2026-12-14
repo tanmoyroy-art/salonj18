@@ -93,18 +93,38 @@ class WhatsAppService {
       phone_number_id = phone_number_id?.trim();
       cloud_api_version = cloud_api_version?.trim();
 
-      const result = await client.query(
+      // Try UPDATE first, if no rows affected then INSERT
+      const updateResult = await client.query(
         `UPDATE whatsapp_config 
          SET app_secret=$1, verify_token=$2, access_token=$3, 
              phone_number_id=$4, cloud_api_version=$5, is_enabled=$6,
              updated_by=$7, updated_at=NOW()
-         WHERE id=1
          RETURNING *`,
         [app_secret, verify_token, access_token, phone_number_id, cloud_api_version, is_enabled, updated_by]
       );
 
+      let result = updateResult;
+      
+      // If UPDATE didn't update anything (no rows), INSERT instead
+      if (updateResult.rows.length === 0) {
+        console.log('⚠️ [WhatsApp] No existing config found, inserting new one');
+        result = await client.query(
+          `INSERT INTO whatsapp_config 
+           (app_secret, verify_token, access_token, phone_number_id, cloud_api_version, is_enabled, updated_by, created_at, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+           RETURNING *`,
+          [app_secret, verify_token, access_token, phone_number_id, cloud_api_version, is_enabled, updated_by]
+        );
+      }
+
       await client.query('COMMIT');
       console.log('✅ [WhatsApp] Config saved successfully');
+      
+      if (result.rows.length === 0) {
+        console.error('❌ [WhatsApp] Neither UPDATE nor INSERT returned rows');
+        return null;
+      }
+      
       return result.rows[0];
     } catch (err) {
       await client.query('ROLLBACK');
